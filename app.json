@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.iszi.kasir",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./asset/icon-maskable.png",
         "backgroundColor": "#111827"
