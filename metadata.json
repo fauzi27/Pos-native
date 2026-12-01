@@ -1,0 +1,5 @@
+{
+  "name": "ISZI",
+  "description": "Aplikasi Kasir (POS) pintar untuk UMKM. Kelola transaksi, stok, dan laporan usaha Anda dengan mudah dalam satu genggaman.",
+  "requestFramePermissions": ["microphone"]
+}

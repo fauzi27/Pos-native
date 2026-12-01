@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "ISZI",
+    "slug": "iszi-kasir",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./asset/icon-transparan.png",
+    "scheme": "iszi",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./asset/logokasir.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#111827"
+    },
+    "android": {
+      "package": "com.iszi.kasir",
+      "adaptiveIcon": {
+        "foregroundImage": "./asset/icon-maskable.png",
+        "backgroundColor": "#111827"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./asset/logokasir.png"
+    }
+  }
+}
