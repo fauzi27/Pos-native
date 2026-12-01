@@ -1,0 +1,333 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Shop",
+      "description": "Business profile and lobby theme configuration for a shop owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the shop owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Business display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "description": "Business street or city address.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Owner email address.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "googleEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Connected Google email address.",
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Owner avatar URL.",
+          "maxLength": 500
+        },
+        "joinedAt": {
+          "type": "integer",
+          "description": "Unix epoch milliseconds when the shop was created."
+        },
+        "theme": {
+          "type": "object",
+          "description": "Native map of lobby button/background theme overrides."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["ownerId", "name", "address", "email", "joinedAt", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Menu category belonging to a shop.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "id", "name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Menu": {
+      "title": "Menu",
+      "description": "POS menu item with price and stock.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "price": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "stock": {
+          "type": "integer"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "price", "category", "icon", "color", "stock", "favorite", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "POS checkout transaction with bounded cart items.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "items": {
+          "type": "array"
+        },
+        "total": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["TUNAI", "QRIS", "HUTANG"],
+          "maxLength": 16
+        },
+        "paid": {
+          "type": "number"
+        },
+        "change": {
+          "type": "number"
+        },
+        "remaining": {
+          "type": "number"
+        },
+        "timestamp": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "operatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "operatorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "operatorRole": {
+          "type": "string",
+          "enum": ["admin", "kasir"],
+          "maxLength": 16
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "buyer",
+        "items",
+        "total",
+        "method",
+        "paid",
+        "change",
+        "remaining",
+        "timestamp",
+        "date",
+        "operatorName",
+        "operatorUid",
+        "operatorRole",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Staff": {
+      "title": "Staff",
+      "description": "Cashier or admin staff entry managed by the shop owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "kasir"],
+          "maxLength": 16
+        },
+        "joinedAt": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "username", "email", "role", "joinedAt", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Root business profile, owner metadata, and lobby theme configuration."
+    },
+    "/shops/{shopId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Shop menu categories."
+    },
+    "/shops/{shopId}/menus/{menuId}": {
+      "schema": { "$ref": "#/entities/Menu" },
+      "description": "Shop POS menu items and inventory stock."
+    },
+    "/shops/{shopId}/transactions/{trxId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Shop checkout receipts and credit/debt ledger."
+    },
+    "/shops/{shopId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/Staff" },
+      "description": "Shop cashier/admin directory."
+    }
+  }
+}

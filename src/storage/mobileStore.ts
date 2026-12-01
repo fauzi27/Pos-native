@@ -202,6 +202,60 @@ export async function loginWithGoogleProfile(googleUser: {
   return session;
 }
 
+export async function loginWithFirebaseUser(firebaseUser: {
+  uid: string;
+  email: string;
+  displayName?: string | null;
+  photoURL?: string | null;
+}): Promise<AuthSession> {
+  const email = firebaseUser.email.trim().toLowerCase();
+  const uid = firebaseUser.uid;
+  const legacyUid = `google_${email.replace(/[^a-z0-9]/g, '_')}`;
+
+  // Migrate legacy local-only Google bundle to Firebase UID if new UID is empty locally
+  if (legacyUid !== uid) {
+    const existingNew = await readJson<BusinessProfile | null>(KEYS.profile(uid), null);
+    const existingOld = await readJson<BusinessProfile | null>(KEYS.profile(legacyUid), null);
+    if (!existingNew && existingOld) {
+      const oldBundle = await loadShopBundle(legacyUid);
+      await Promise.all([
+        saveProfile(uid, { ...oldBundle.profile, ownerId: uid, email, googleEmail: email }),
+        saveCategories(uid, oldBundle.categories),
+        saveMenus(uid, oldBundle.menus),
+        saveTransactions(uid, oldBundle.transactions),
+        saveTheme(uid, oldBundle.theme),
+      ]);
+    }
+  }
+
+  const currentProfile = await readJson<BusinessProfile | null>(KEYS.profile(uid), null);
+  if (!currentProfile) {
+    const displayName = firebaseUser.displayName?.trim() || email.split('@')[0] || 'ISZI';
+    await saveProfile(uid, {
+      ownerId: uid,
+      name: displayName,
+      address: 'Indonesia',
+      email,
+      googleEmail: email,
+      photoUrl: firebaseUser.photoURL || undefined,
+      joinedAt: Date.now(),
+    });
+  }
+
+  const session: AuthSession = {
+    uid,
+    email,
+    displayName: firebaseUser.displayName?.trim() || currentProfile?.name || email.split('@')[0],
+    role: 'admin',
+    ownerId: uid,
+    provider: 'google',
+    photoUrl: firebaseUser.photoURL || currentProfile?.photoUrl,
+    cloudSynced: true,
+  };
+  await writeJson(KEYS.CURRENT_SESSION, session);
+  return session;
+}
+
 export async function addStaffAccount(params: {
   ownerId: string;
   name: string;

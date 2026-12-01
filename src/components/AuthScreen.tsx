@@ -15,9 +15,17 @@ import {
 import { FontAwesome5 } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
+import { GoogleAuthProvider, signInWithCredential, signInWithPopup } from 'firebase/auth';
+import {
+  auth,
+  GOOGLE_ANDROID_CLIENT_ID,
+  GOOGLE_IOS_CLIENT_ID,
+  GOOGLE_WEB_CLIENT_ID,
+} from '../services/firebaseClient';
 import type { AuthSession } from '../types/pos';
 import {
   loginWithCredentials,
+  loginWithFirebaseUser,
   loginWithGoogleProfile,
   registerBusinessAccount,
 } from '../storage/mobileStore';
@@ -28,56 +36,53 @@ interface AuthScreenProps {
   onAuthenticated: (session: AuthSession) => void;
 }
 
-function GoogleOAuthButton({
+function NativeGoogleOAuthButton({
   disabled,
   onSuccess,
   onError,
+  onFallbackLocal,
 }: {
   disabled: boolean;
-  onSuccess: (user: { email: string; name?: string; picture?: string }) => void;
+  onSuccess: (cred: { idToken?: string; accessToken?: string }) => void;
   onError: (msg: string) => void;
+  onFallbackLocal: () => void;
 }) {
   const [request, response, promptAsync] = Google.useAuthRequest({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
-    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    webClientId: GOOGLE_WEB_CLIENT_ID || undefined,
+    androidClientId: GOOGLE_ANDROID_CLIENT_ID || undefined,
+    iosClientId: GOOGLE_IOS_CLIENT_ID || undefined,
   });
 
   useEffect(() => {
-    if (response?.type === 'success' && response.authentication?.accessToken) {
-      const token = response.authentication.accessToken;
-      fetch('https://www.googleapis.com/userinfo/v2/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-        .then((res) => res.json())
-        .then((profile) => {
-          if (profile?.email) {
-            onSuccess({
-              email: profile.email,
-              name: profile.name,
-              picture: profile.picture,
-            });
-          } else {
-            onError('Gagal membaca profil akun Google.');
-          }
-        })
-        .catch(() => onError('Gagal mengambil data profil Google.'));
+    if (response?.type === 'success') {
+      const idToken = response.authentication?.idToken || response.params?.id_token;
+      const accessToken = response.authentication?.accessToken;
+      if (idToken || accessToken) {
+        onSuccess({ idToken, accessToken });
+      } else {
+        onError('Token Google tidak ditemukan.');
+      }
     } else if (response?.type === 'error') {
       onError('Login Google dibatalkan atau gagal.');
     }
   }, [response, onSuccess, onError]);
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel="Masuk dengan Google atau Gmail"
-      disabled={disabled || !request}
-      onPress={() => promptAsync()}
-      style={styles.googleBtn}
-    >
-      <FontAwesome5 name="google" size={16} color="#DC2626" />
-      <Text style={styles.googleBtnText}>Masuk dengan Google / Gmail</Text>
-    </TouchableOpacity>
+    <View>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Masuk dengan Google atau Gmail"
+        disabled={disabled || !request}
+        onPress={() => promptAsync()}
+        style={styles.googleBtn}
+      >
+        <FontAwesome5 name="google" size={16} color="#DC2626" />
+        <Text style={styles.googleBtnText}>Masuk dengan Google (Cloud Sync)</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" onPress={onFallbackLocal}>
+        <Text style={styles.offlineLink}>Atau masuk Gmail mode offline</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -100,10 +105,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [gmailInput, setGmailInput] = useState('');
   const [gmailBizName, setGmailBizName] = useState('');
 
-  const hasGoogleClient = Boolean(
-    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
-      process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID
-  );
+  const hasNativeGoogleClient = Boolean(GOOGLE_ANDROID_CLIENT_ID || GOOGLE_WEB_CLIENT_ID);
 
   const handleLogin = async () => {
     setErrorMsg(null);
@@ -136,7 +138,64 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     }
   };
 
-  const handleGoogleProfile = async (profile: {
+  const handleWebGoogleSignIn = async () => {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const result = await signInWithPopup(auth, provider);
+      if (!result.user?.email) {
+        throw new Error('Email akun Google tidak terbaca.');
+      }
+      const session = await loginWithFirebaseUser({
+        uid: result.user.uid,
+        email: result.user.email,
+        displayName: result.user.displayName,
+        photoURL: result.user.photoURL,
+      });
+      onAuthenticated(session);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Gagal login Google.';
+      if (message.includes('popup-closed-by-user')) {
+        setErrorMsg('Login Google dibatalkan.');
+      } else if (message.includes('popup-blocked')) {
+        setErrorMsg('Popup diblokir browser. Izinkan popup atau pakai mode Gmail lokal di bawah.');
+      } else {
+        setErrorMsg(message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleNativeGoogleCred = async (cred: { idToken?: string; accessToken?: string }) => {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const credential = GoogleAuthProvider.credential(
+        cred.idToken || null,
+        cred.accessToken || null
+      );
+      const result = await signInWithCredential(auth, credential);
+      if (!result.user?.email) {
+        throw new Error('Email akun Google tidak terbaca.');
+      }
+      const session = await loginWithFirebaseUser({
+        uid: result.user.uid,
+        email: result.user.email,
+        displayName: result.user.displayName,
+        photoURL: result.user.photoURL,
+      });
+      onAuthenticated(session);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal autentikasi Firebase Google.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLocalGmailProfile = async (profile: {
     email: string;
     name?: string;
     picture?: string;
@@ -171,7 +230,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             resizeMode="contain"
           />
           <Text style={styles.brandTitle}>ISZI</Text>
-          <Text style={styles.brandSub}>Sahabat Usahamu • Mobile-First Kasir</Text>
+          <Text style={styles.brandSub}>Sahabat Usahamu • Cloud Sync + Mobile-First</Text>
         </View>
 
         <View style={styles.card}>
@@ -186,11 +245,37 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </View>
           ) : null}
 
-          {hasGoogleClient ? (
-            <GoogleOAuthButton
+          {Platform.OS === 'web' ? (
+            <View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Masuk dengan Google atau Gmail"
+                disabled={loading}
+                onPress={handleWebGoogleSignIn}
+                style={styles.googleBtn}
+              >
+                <FontAwesome5 name="google" size={16} color="#DC2626" />
+                <Text style={styles.googleBtnText}>Masuk dengan Google (Cloud Sync)</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  setErrorMsg(null);
+                  setGmailModalOpen(true);
+                }}
+              >
+                <Text style={styles.offlineLink}>Atau masuk Gmail mode offline</Text>
+              </TouchableOpacity>
+            </View>
+          ) : hasNativeGoogleClient ? (
+            <NativeGoogleOAuthButton
               disabled={loading}
-              onSuccess={handleGoogleProfile}
+              onSuccess={handleNativeGoogleCred}
               onError={(m) => setErrorMsg(m)}
+              onFallbackLocal={() => {
+                setErrorMsg(null);
+                setGmailModalOpen(true);
+              }}
             />
           ) : (
             <TouchableOpacity
@@ -210,7 +295,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
-            <Text style={styles.dividerLabel}>atau pakai email / ID</Text>
+            <Text style={styles.dividerLabel}>atau pakai email / ID lokal</Text>
             <View style={styles.dividerLine} />
           </View>
 
@@ -358,7 +443,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </View>
 
         <Text style={styles.footer}>
-          ISZI Expo Mobile-First • Data tersimpan aman di perangkat HP
+          ISZI Firestore + Mobile-First • Data aman saat ganti HP
         </Text>
       </ScrollView>
 
@@ -366,7 +451,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Masuk dengan Gmail</Text>
+              <Text style={styles.modalTitle}>Masuk Gmail (Mode Lokal)</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Tutup modal Gmail"
@@ -376,9 +461,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </TouchableOpacity>
             </View>
             <Text style={styles.modalHint}>
-              Masukkan alamat Gmail Anda untuk langsung masuk & menyimpan data kasir secara
-              mobile-first di perangkat ini. (Untuk OAuth Google popup otomatis di APK/Expo, isi
-              EXPO_PUBLIC_GOOGLE_*_CLIENT_ID di .env).
+              Mode cepat tanpa internet: data tersimpan di HP ini. Gunakan tombol Masuk dengan Google (Cloud Sync) di atas untuk sinkronisasi otomatis ke Firestore saat ganti HP.
             </Text>
             <TextInput
               accessibilityLabel="Alamat Gmail"
@@ -402,14 +485,14 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               accessibilityRole="button"
               accessibilityLabel="Lanjutkan dengan Gmail"
               onPress={() =>
-                handleGoogleProfile({
+                handleLocalGmailProfile({
                   email: gmailInput,
                   businessName: gmailBizName || undefined,
                 })
               }
               style={styles.primaryBtn}
             >
-              <Text style={styles.primaryBtnText}>LANJUTKAN DENGAN GMAIL</Text>
+              <Text style={styles.primaryBtnText}>LANJUTKAN MODE LOKAL</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -473,9 +556,16 @@ const styles = StyleSheet.create({
     borderColor: '#D1D5DB',
     borderRadius: 12,
     paddingVertical: 12,
-    marginBottom: 14,
+    marginBottom: 8,
   },
   googleBtnText: { fontSize: 14, fontWeight: '700', color: '#374151' },
+  offlineLink: {
+    textAlign: 'center',
+    fontSize: 11,
+    color: '#6B7280',
+    textDecorationLine: 'underline',
+    marginBottom: 12,
+  },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',

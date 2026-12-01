@@ -10,6 +10,7 @@ export interface AuthSession {
   ownerId: string;
   provider: AuthProviderType;
   photoUrl?: string;
+  cloudSynced?: boolean;
 }
 
 export interface BusinessProfile {
@@ -108,11 +109,4 @@ export interface ManualSessionItem {
   id: string;
   name: string;
   price: number;
-}
-
-export interface ChatMessage {
-  id: string;
-  sender: 'user' | 'bot';
-  text: string;
-  timestamp: number;
 }

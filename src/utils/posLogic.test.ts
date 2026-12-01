@@ -11,7 +11,6 @@ import {
   filterMenus,
   filterTransactionsByPeriod,
   formatRupiah,
-  generateAiContext,
   updateCartItemQty,
 } from './posLogic';
 import type { MenuItem, TransactionRecord } from '../types/pos';
@@ -159,8 +158,4 @@ test('analytics and period filtering compute accurate totals and rankings', () =
   const loyal = computePelangganSetia(trxs);
   assert.equal(loyal[0].buyer, 'Budi');
   assert.equal(loyal[0].count, 2);
-
-  const aiCtx = generateAiContext(trxs, sampleMenus, now);
-  assert.ok(aiCtx.includes('Rp 52.000'));
-  assert.ok(aiCtx.includes('Nasi Goreng (Sisa: 3)'));
 });

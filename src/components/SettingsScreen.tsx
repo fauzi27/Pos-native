@@ -15,10 +15,12 @@ interface SettingsScreenProps {
   profile: BusinessProfile;
   staff: StaffAccount[];
   darkMode: boolean;
+  syncingCloud?: boolean;
   onUpdateProfile: (name: string, address: string) => void;
   onAddStaff: (params: { name: string; username: string; password: string; role: UserRole }) => void;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => void;
+  onSyncCloud?: () => void;
   onNavigate: (view: ViewId) => void;
   onBack: () => void;
 }
@@ -28,10 +30,12 @@ export default function SettingsScreen({
   profile,
   staff,
   darkMode,
+  syncingCloud,
   onUpdateProfile,
   onAddStaff,
   onExportBackup,
   onImportBackup,
+  onSyncCloud,
   onNavigate,
   onBack,
 }: SettingsScreenProps) {
@@ -66,13 +70,29 @@ export default function SettingsScreen({
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={[styles.card, { backgroundColor: cardBg, borderColor: borderCol }]}>
-          <Text style={[styles.cardTitle, { color: textPrimary }]}>Akun & Penyimpanan Mobile-First</Text>
+          <Text style={[styles.cardTitle, { color: textPrimary }]}>Akun & Sinkronisasi Cloud</Text>
           <Text style={styles.infoText}>
             Login via: {session.provider === 'google' ? 'Google / Gmail' : 'Email / Password'} ({session.email})
           </Text>
-          <Text style={styles.infoSub}>
-            Seluruh data menu, stok, dan transaksi tersimpan secara lokal di HP Anda (AsyncStorage) agar kasir tetap cepat & jalan tanpa internet.
+          <Text style={[styles.infoSub, { marginBottom: 10 }]}>
+            {session.cloudSynced
+              ? 'Terhubung ke Cloud Firestore (posnative2026) + Cache Lokal HP. Login dengan akun Google yang sama di HP baru untuk memulihkan seluruh data otomatis.'
+              : 'Mode Penyimpanan Lokal HP (AsyncStorage). Masuk dengan Google untuk sinkronisasi Firestore otomatis saat ganti HP.'}
           </Text>
+          {session.cloudSynced && onSyncCloud ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Sinkronkan ke Cloud Firestore"
+              disabled={syncingCloud}
+              onPress={onSyncCloud}
+              style={[styles.btn, { backgroundColor: '#2563EB' }]}
+            >
+              <FontAwesome5 name="cloud-upload-alt" size={14} color="#FFFFFF" />
+              <Text style={styles.btnText}>
+                {syncingCloud ? 'Menyinkronkan...' : 'Sinkronkan Data ke Cloud'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={[styles.card, { backgroundColor: cardBg, borderColor: borderCol }]}>

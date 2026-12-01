@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth, testConnection } from './src/services/firebaseClient';
 import type {
   AuthSession,
   BusinessProfile,
@@ -42,6 +44,22 @@ import {
   saveTransactions,
 } from './src/storage/mobileStore';
 import {
+  cloudAddCategory,
+  cloudAddStaff,
+  cloudCreateMenu,
+  cloudCreateTransaction,
+  cloudDeleteCategory,
+  cloudDeleteMenu,
+  cloudDeleteTransaction,
+  cloudUpdateMenu,
+  cloudUpdateProfile,
+  cloudUpdateTheme,
+  cloudUpdateTransaction,
+  fetchCloudShopBundle,
+  pushLocalBundleToCloud,
+  subscribeShopCloud,
+} from './src/storage/cloudStore';
+import {
   addItemToCart,
   calculateCartTotal,
   computePaymentResult,
@@ -60,7 +78,6 @@ import TableScreen from './src/components/TableScreen';
 import CalculatorScreen from './src/components/CalculatorScreen';
 import SettingsScreen from './src/components/SettingsScreen';
 import StudioScreen from './src/components/StudioScreen';
-import AiAssistantWidget from './src/components/AiAssistantWidget';
 
 interface DialogState {
   title: string;
@@ -69,8 +86,43 @@ interface DialogState {
   onConfirm?: () => void;
 }
 
-export default function App() {
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; errorMsg: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, errorMsg: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, errorMsg: error.message || 'Terjadi kesalahan aplikasi.' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={styles.bootWrap}>
+          <Text style={styles.errorTitle}>Terjadi Gangguan Koneksi / Data</Text>
+          <Text style={styles.errorSub}>{this.state.errorMsg}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => this.setState({ hasError: false, errorMsg: '' })}
+            style={styles.retryBtn}
+          >
+            <Text style={styles.retryText}>Muat Ulang Aplikasi</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function PosAppRoot() {
   const [booting, setBooting] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [activeView, setActiveView] = useState<ViewId>('view-lobby');
 
@@ -105,16 +157,50 @@ export default function App() {
   }, []);
 
   const hydrateShop = useCallback(async (sess: AuthSession) => {
-    const bundle = await loadShopBundle(sess.ownerId);
-    setProfile(bundle.profile);
-    setCategories(bundle.categories);
-    setMenus(bundle.menus);
-    setTransactions(bundle.transactions);
-    setStaff(bundle.staff);
-    setTheme(bundle.theme);
+    const localBundle = await loadShopBundle(sess.ownerId);
+    setProfile(localBundle.profile);
+    setCategories(localBundle.categories);
+    setMenus(localBundle.menus);
+    setTransactions(localBundle.transactions);
+    setStaff(localBundle.staff);
+    setTheme(localBundle.theme);
+
+    if (sess.cloudSynced && auth.currentUser?.uid === sess.ownerId) {
+      try {
+        const cloudBundle = await fetchCloudShopBundle(sess.ownerId);
+        if (cloudBundle) {
+          setProfile(cloudBundle.profile);
+          setCategories(cloudBundle.categories);
+          setMenus(cloudBundle.menus);
+          setTransactions(cloudBundle.transactions);
+          setStaff(cloudBundle.staff);
+          setTheme(cloudBundle.theme);
+          await Promise.all([
+            saveProfile(sess.ownerId, cloudBundle.profile),
+            saveCategories(sess.ownerId, cloudBundle.categories),
+            saveMenus(sess.ownerId, cloudBundle.menus),
+            saveTransactions(sess.ownerId, cloudBundle.transactions),
+            saveTheme(sess.ownerId, cloudBundle.theme),
+          ]);
+        } else {
+          await pushLocalBundleToCloud(sess.ownerId, localBundle);
+        }
+      } catch (err) {
+        console.warn('Cloud sync deferred (offline/cache active):', err);
+      }
+    }
   }, []);
 
   useEffect(() => {
+    testConnection();
+    const unsubAuth = onAuthStateChanged(auth, () => {
+      setAuthReady(true);
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
     (async () => {
       try {
         const [savedSession, savedDark] = await Promise.all([
@@ -130,7 +216,38 @@ export default function App() {
         setBooting(false);
       }
     })();
-  }, [hydrateShop]);
+  }, [authReady, hydrateShop]);
+
+  // Real-time Firestore listener when Firebase Auth is ready and session is cloudSynced
+  useEffect(() => {
+    if (!authReady || !session?.cloudSynced || auth.currentUser?.uid !== session.ownerId) {
+      return;
+    }
+    const ownerId = session.ownerId;
+    return subscribeShopCloud(ownerId, {
+      onProfile: (p, t) => {
+        setProfile(p);
+        setTheme(t);
+        saveProfile(ownerId, p);
+        saveTheme(ownerId, t);
+      },
+      onCategories: (cats) => {
+        setCategories(cats);
+        saveCategories(ownerId, cats);
+      },
+      onMenus: (m) => {
+        setMenus(m);
+        saveMenus(ownerId, m);
+      },
+      onTransactions: (trxs) => {
+        setTransactions(trxs);
+        saveTransactions(ownerId, trxs);
+      },
+      onStaff: (s) => {
+        setStaff(s);
+      },
+    });
+  }, [authReady, session]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -156,16 +273,27 @@ export default function App() {
     setSession(sess);
     setActiveView('view-lobby');
     await hydrateShop(sess);
-    showToast(`Selamat datang, ${sess.displayName}!`);
+    showToast(
+      sess.cloudSynced
+        ? `Selamat datang, ${sess.displayName}! (Cloud Sync Aktif)`
+        : `Selamat datang, ${sess.displayName}!`
+    );
   };
 
   const handleLogout = () => {
     setDialog({
       title: 'Keluar Akun?',
-      message: 'Data kasir tetap tersimpan aman di penyimpanan lokal HP.',
+      message: session?.cloudSynced
+        ? 'Data kasir sudah tersinkron di Firestore & tersimpan aman di HP.'
+        : 'Data kasir tetap tersimpan aman di penyimpanan lokal HP.',
       confirmLabel: 'Ya, Keluar',
       onConfirm: async () => {
         await clearSession();
+        try {
+          await signOut(auth);
+        } catch {
+          // Ignore signOut failures when offline
+        }
         setSession(null);
         setCart([]);
         setBuyerName('');
@@ -239,23 +367,29 @@ export default function App() {
     const buyer = buyerName.trim() || 'Pelanggan';
 
     if (editingTrxId) {
-      const updated = transactions.map((t) =>
-        t.id === editingTrxId
-          ? {
-              ...t,
-              buyer,
-              items: cart,
-              total: cartTotal,
-              method: calc.method,
-              paid: calc.paid,
-              change: calc.change,
-              remaining: calc.remaining,
-              updatedAt: now,
-            }
-          : t
-      );
+      let editedTrx: TransactionRecord | null = null;
+      const updated = transactions.map((t) => {
+        if (t.id === editingTrxId) {
+          editedTrx = {
+            ...t,
+            buyer,
+            items: cart,
+            total: cartTotal,
+            method: calc.method,
+            paid: calc.paid,
+            change: calc.change,
+            remaining: calc.remaining,
+            updatedAt: now,
+          };
+          return editedTrx;
+        }
+        return t;
+      });
       setTransactions(updated);
       await saveTransactions(ownerId, updated);
+      if (session.cloudSynced && editedTrx) {
+        cloudUpdateTransaction(ownerId, editedTrx).catch((e) => console.warn(e));
+      }
       setEditingTrxId(null);
       setCart([]);
       setBuyerName('');
@@ -264,10 +398,13 @@ export default function App() {
       return;
     }
 
+    const stockChanges: Array<{ id: string; stock: number }> = [];
     const updatedMenus = menus.map((m) => {
       const ordered = cart.find((c) => !c.isManual && c.id === m.id);
       if (!ordered) return m;
-      return { ...m, stock: (m.stock ?? 0) - ordered.qty };
+      const nextStock = (m.stock ?? 0) - ordered.qty;
+      stockChanges.push({ id: m.id, stock: nextStock });
+      return { ...m, stock: nextStock };
     });
     setMenus(updatedMenus);
     await saveMenus(ownerId, updatedMenus);
@@ -291,6 +428,13 @@ export default function App() {
     const nextTrx = [newTrx, ...transactions];
     setTransactions(nextTrx);
     await saveTransactions(ownerId, nextTrx);
+
+    if (session.cloudSynced) {
+      cloudCreateTransaction(ownerId, newTrx).catch((e) => console.warn(e));
+      for (const ch of stockChanges) {
+        cloudUpdateMenu(ownerId, ch.id, { stock: ch.stock }).catch((e) => console.warn(e));
+      }
+    }
 
     setCart([]);
     setBuyerName('');
@@ -330,6 +474,9 @@ export default function App() {
         const next = transactions.filter((t) => t.id !== trx.id);
         setTransactions(next);
         await saveTransactions(session.ownerId, next);
+        if (session.cloudSynced) {
+          cloudDeleteTransaction(session.ownerId, trx.id).catch((e) => console.warn(e));
+        }
         setBillVisible(false);
         setDialog(null);
         showToast('Transaksi dihapus.');
@@ -342,6 +489,9 @@ export default function App() {
     const next = menus.map((m) => (m.id === menuId ? { ...m, stock: newStock } : m));
     setMenus(next);
     await saveMenus(session.ownerId, next);
+    if (session.cloudSynced) {
+      cloudUpdateMenu(session.ownerId, menuId, { stock: newStock }).catch((e) => console.warn(e));
+    }
     showToast('Stok diperbarui!');
   };
 
@@ -355,6 +505,9 @@ export default function App() {
     const next = [...categories, cat];
     setCategories(next);
     await saveCategories(session.ownerId, next);
+    if (session.cloudSynced) {
+      cloudAddCategory(session.ownerId, cat).catch((e) => console.warn(e));
+    }
     showToast(`Kategori "${name}" ditambahkan.`);
   };
 
@@ -363,6 +516,9 @@ export default function App() {
     const next = categories.filter((c) => c.uid !== uid);
     setCategories(next);
     await saveCategories(session.ownerId, next);
+    if (session.cloudSynced) {
+      cloudDeleteCategory(session.ownerId, uid).catch((e) => console.warn(e));
+    }
     showToast('Kategori dihapus.');
   };
 
@@ -375,6 +531,9 @@ export default function App() {
     const next = [created, ...menus];
     setMenus(next);
     await saveMenus(session.ownerId, next);
+    if (session.cloudSynced) {
+      cloudCreateMenu(session.ownerId, created).catch((e) => console.warn(e));
+    }
     showToast(`Menu "${created.name}" disimpan!`);
   };
 
@@ -383,6 +542,9 @@ export default function App() {
     const next = menus.map((m) => (m.id === id ? { ...m, ...patch } : m));
     setMenus(next);
     await saveMenus(session.ownerId, next);
+    if (session.cloudSynced) {
+      cloudUpdateMenu(session.ownerId, id, patch).catch((e) => console.warn(e));
+    }
     showToast('Menu diperbarui!');
   };
 
@@ -390,12 +552,15 @@ export default function App() {
     if (!session) return;
     setDialog({
       title: 'Hapus Menu?',
-      message: 'Menu ini akan dihapus permanen dari penyimpanan perangkat.',
+      message: 'Menu ini akan dihapus permanen dari penyimpanan.',
       confirmLabel: 'Hapus',
       onConfirm: async () => {
         const next = menus.filter((m) => m.id !== id);
         setMenus(next);
         await saveMenus(session.ownerId, next);
+        if (session.cloudSynced) {
+          cloudDeleteMenu(session.ownerId, id).catch((e) => console.warn(e));
+        }
         setDialog(null);
         showToast('Menu terhapus.');
       },
@@ -412,6 +577,11 @@ export default function App() {
       ];
       setCategories(defCats);
       await saveCategories(session.ownerId, defCats);
+      if (session.cloudSynced) {
+        for (const c of defCats) {
+          cloudAddCategory(session.ownerId, c).catch((e) => console.warn(e));
+        }
+      }
     }
     if (menus.length === 0) {
       const defMenus: MenuItem[] = [
@@ -423,6 +593,11 @@ export default function App() {
       ];
       setMenus(defMenus);
       await saveMenus(session.ownerId, defMenus);
+      if (session.cloudSynced) {
+        for (const m of defMenus) {
+          cloudCreateMenu(session.ownerId, m).catch((e) => console.warn(e));
+        }
+      }
       showToast('Kategori & Menu default berhasil diisi!');
     } else {
       showToast('Menu sudah tersedia.');
@@ -454,6 +629,9 @@ export default function App() {
     };
     setProfile(next);
     await saveProfile(session.ownerId, next);
+    if (session.cloudSynced) {
+      cloudUpdateProfile(session.ownerId, next).catch((e) => console.warn(e));
+    }
     showToast('Profil usaha diperbarui!');
   };
 
@@ -467,6 +645,9 @@ export default function App() {
     try {
       const created = await addStaffAccount({ ownerId: session.ownerId, ...params });
       setStaff((prev) => [created, ...prev]);
+      if (session.cloudSynced) {
+        cloudAddStaff(session.ownerId, created).catch((e) => console.warn(e));
+      }
       showToast(`Kasir ${created.name} ditambahkan (ID: ${created.username})`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal tambah karyawan.');
@@ -477,8 +658,31 @@ export default function App() {
     if (!session) return;
     setTheme(nextTheme);
     await saveTheme(session.ownerId, nextTheme);
+    if (session.cloudSynced) {
+      cloudUpdateTheme(session.ownerId, nextTheme).catch((e) => console.warn(e));
+    }
     setActiveView('view-lobby');
     showToast('Tema diterapkan permanen!');
+  };
+
+  const handleManualCloudSync = async () => {
+    if (!session?.cloudSynced) return;
+    setSyncingCloud(true);
+    try {
+      await pushLocalBundleToCloud(session.ownerId, {
+        profile,
+        categories,
+        menus,
+        transactions,
+        staff,
+        theme,
+      });
+      showToast('Seluruh data berhasil disinkronkan ke Firestore!');
+    } catch {
+      showToast('Gagal sinkron ke Firestore. Cek koneksi internet.');
+    } finally {
+      setSyncingCloud(false);
+    }
   };
 
   const triggerDownloadOrShare = async (content: string, filename: string, title: string) => {
@@ -514,7 +718,16 @@ export default function App() {
     if (!session) return;
     try {
       await importMobileDatabaseJson(session.ownerId, rawJson);
-      await hydrateShop(session);
+      const restored = await loadShopBundle(session.ownerId);
+      setProfile(restored.profile);
+      setCategories(restored.categories);
+      setMenus(restored.menus);
+      setTransactions(restored.transactions);
+      setStaff(restored.staff);
+      setTheme(restored.theme);
+      if (session.cloudSynced) {
+        await pushLocalBundleToCloud(session.ownerId, restored);
+      }
       showToast('Data berhasil di-restore!');
     } catch {
       showToast('Format JSON backup tidak valid.');
@@ -630,10 +843,12 @@ export default function App() {
                 profile={profile}
                 staff={staff}
                 darkMode={darkMode}
+                syncingCloud={syncingCloud}
                 onUpdateProfile={handleUpdateProfile}
                 onAddStaff={handleAddStaff}
                 onExportBackup={handleExportBackup}
                 onImportBackup={handleImportBackup}
+                onSyncCloud={handleManualCloudSync}
                 onNavigate={handleNavigate}
                 onBack={() => setActiveView('view-lobby')}
               />
@@ -645,10 +860,6 @@ export default function App() {
                 onSaveTheme={handleSaveTheme}
                 onBack={() => setActiveView('view-settings')}
               />
-            ) : null}
-
-            {activeView !== 'view-calculator' ? (
-              <AiAssistantWidget transactions={transactions} menus={menus} />
             ) : null}
 
             <BillModal
@@ -712,6 +923,14 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <AppErrorBoundary>
+      <PosAppRoot />
+    </AppErrorBoundary>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#111827' },
   mainWrap: { flex: 1 },
@@ -721,8 +940,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 12,
+    padding: 24,
   },
   bootText: { color: '#E5E7EB', fontSize: 13, fontWeight: '600' },
+  errorTitle: { color: '#FACC15', fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  errorSub: { color: '#D1D5DB', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  retryBtn: {
+    marginTop: 8,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  retryText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   toastWrap: {
     position: 'absolute',
     top: 62,

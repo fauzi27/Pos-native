@@ -13,49 +13,6 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, mode: 'expo-universal' });
 });
 
-app.post('/api/ai/chat', async (req, res) => {
-  const { message, systemPrompt } = req.body || {};
-  if (!message || typeof message !== 'string') {
-    return res.status(400).json({ error: 'Message is required' });
-  }
-
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    return res.status(200).json({
-      reply: null,
-      fallback: true
-    });
-  }
-
-  try {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [
-          { role: 'system', content: systemPrompt || 'Kamu adalah asisten kasir.' },
-          { role: 'user', content: message }
-        ],
-        temperature: 0.7,
-        max_tokens: 1200
-      })
-    });
-
-    const data = await response.json();
-    if (data.choices && data.choices.length > 0) {
-      return res.json({ reply: data.choices[0].message.content });
-    }
-    return res.status(502).json({ error: 'AI tidak merespon.' });
-  } catch (error) {
-    console.error('AI Proxy Error:', error);
-    return res.status(500).json({ error: 'Gagal menghubungi server AI.' });
-  }
-});
-
 app.get('/service-worker.js', (_req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');

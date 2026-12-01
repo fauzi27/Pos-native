@@ -1,15 +1,15 @@
 # ISZI — Aplikasi Kasir Android (Expo / React Native)
 
-Aplikasi Kasir (POS) **mobile-first** berbasis **Expo (React Native + TypeScript)** dengan dukungan **Login Google / Gmail** dan penyimpanan lokal perangkat (`@react-native-async-storage/async-storage`) sehingga tetap berjalan 100% offline.
+Aplikasi Kasir (POS) berbasis **Expo (React Native + TypeScript)** dengan sinkronisasi **Cloud Firestore & Firebase Auth (`posnative2026`)** serta penyimpanan cache lokal (`@react-native-async-storage/async-storage`) agar tetap cepat dan bisa dipakai offline maupun saat ganti HP.
 
 ## Fitur Utama
-- **Login Google / Gmail & Akun Lokal**: Masuk menggunakan akun Google/Gmail (via `expo-auth-session`), atau daftar usaha & akun kasir lokal.
-- **Penyimpanan Mobile-First (Offline-First)**: Semua menu, kategori, stok, transaksi, profil usaha, dan tema tersimpan langsung di penyimpanan HP (`AsyncStorage`), serta mendukung Backup/Restore JSON & Export CSV/PDF.
+- **Login Google (Cloud Sync) & Akun Lokal**: Masuk dengan Google untuk sinkronisasi otomatis ke Firestore saat ganti HP, atau gunakan akun kasir lokal di perangkat.
+- **Penyimpanan Hybrid (Firestore + Offline-First)**: Menu, kategori, stok, transaksi, profil usaha, karyawan, dan tema tersimpan di cache lokal HP sekaligus disinkronkan ke Cloud Firestore.
 - **Kasir Menu & Kalkulator Manual**: Pencarian cepat, filter kategori, favorit, keranjang pelanggan, dan input harga manual.
 - **Pembayaran Fleksibel**: Mendukung **TUNAI** (hitung kembalian otomatis / catat sisa sebagai hutang), **QRIS**, dan **HUTANG**.
 - **Struk Digital & Cetak**: Kirim struk via WhatsApp atau simpan/cetak PDF.
-- **Manajemen Stok, Laporan Analitik & Tabel Rekap**: Filter periode, menu terlaris, hutang terbanyak, pelanggan setia, dan edit/revisi transaksi.
-- **Studio Tampilan & Asisten AI**: Kustomisasi warna/icon lobi dan asisten bisnis pintar.
+- **Manajemen Stok, Laporan Analitik & Tabel Rekap**: Filter periode, menu terlaris, hutang terbanyak, pelanggan setia, export CSV/JSON, dan edit transaksi.
+- **Studio Tampilan**: Kustomisasi warna/icon lobi kasir.
 
 ## Cara Menjalankan di Termux (Android + Expo Go)
 
@@ -27,6 +27,3 @@ npm install -g eas-cli
 eas login
 eas build -p android --profile preview
 ```
-
-## Konfigurasi Google OAuth (Opsional untuk Login Google Popup)
-Salin `.env.example` menjadi `.env` lalu isi `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` dan `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` dari Google Cloud Console (`scheme: "iszi"`).
