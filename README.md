@@ -1,29 +1,26 @@
-# ISZI — Aplikasi Kasir Android (Expo / React Native)
+# ISZI Kasir — Android Native
 
-Aplikasi Kasir (POS) berbasis **Expo (React Native + TypeScript)** dengan sinkronisasi **Cloud Firestore & Firebase Auth (`posnative2026`)** serta penyimpanan cache lokal (`@react-native-async-storage/async-storage`) agar tetap cepat dan bisa dipakai offline maupun saat ganti HP.
+ISZI sedang dimigrasikan dari Expo/React Native ke aplikasi Android native berbasis **Kotlin, Jetpack Compose, Material 3, dan Room**. Proyek baru berada di [`android-native/`](android-native/); kode Expo lama masih disimpan di root sebagai referensi migrasi.
 
-## Fitur Utama
-- **Login Google (Cloud Sync) & Akun Lokal**: Masuk dengan Google untuk sinkronisasi otomatis ke Firestore saat ganti HP, atau gunakan akun kasir lokal di perangkat.
-- **Penyimpanan Hybrid (Firestore + Offline-First)**: Menu, kategori, stok, transaksi, profil usaha, karyawan, dan tema tersimpan di cache lokal HP sekaligus disinkronkan ke Cloud Firestore.
-- **Kasir Menu & Kalkulator Manual**: Pencarian cepat, filter kategori, favorit, keranjang pelanggan, dan input harga manual.
-- **Pembayaran Fleksibel**: Mendukung **TUNAI** (hitung kembalian otomatis / catat sisa sebagai hutang), **QRIS**, dan **HUTANG**.
-- **Struk Digital & Cetak**: Kirim struk via WhatsApp atau simpan/cetak PDF.
-- **Manajemen Stok, Laporan Analitik & Tabel Rekap**: Filter periode, menu terlaris, hutang terbanyak, pelanggan setia, export CSV/JSON, dan edit transaksi.
-- **Studio Tampilan**: Kustomisasi warna/icon lobi kasir.
+## Fitur native
 
-## Cara Menjalankan di Termux (Android + Expo Go)
+- Kasir offline-first dengan pencarian/kategori produk, keranjang, tunai, QRIS, dan pencatatan hutang.
+- Produk dan stok tersimpan di database lokal Room; transaksi mengurangi stok dalam transaksi database yang sama.
+- Ringkasan penjualan, daftar transaksi, berbagi struk teks, dan ekspor laporan CSV melalui Android Sharesheet.
+- Profil usaha, preferensi mode gelap, dan daftar staf.
+- Akun lokal memakai salt dan PBKDF2; kata sandi tidak disimpan dalam teks biasa.
 
-```bash
-npm install
-npx expo start
-```
+## Menjalankan
 
-Buka aplikasi **Expo Go** di HP Anda lalu scan QR code atau masukkan URL Metro yang muncul di Termux.
-
-## Build APK Android (EAS Build)
+Gunakan Android Studio dengan JDK 17, Android SDK 35, dan perangkat Android 8.0 (API 26) atau lebih baru, lalu buka folder `android-native/` dan jalankan konfigurasi Gradle `app`.
 
 ```bash
-npm install -g eas-cli
-eas login
-eas build -p android --profile preview
+cd android-native
+./gradlew :app:assembleDebug
 ```
+
+APK debug akan dibuat di `app/build/outputs/apk/debug/`.
+
+## Catatan migrasi
+
+Versi native saat ini menyimpan data secara lokal di perangkat. Google Sign-In, sinkronisasi Firestore, backup/restore JSON, dan migrasi otomatis data dari versi Expo belum dipasang; integrasi Google/Firebase native memerlukan konfigurasi OAuth Android dan proses migrasi data yang aman. Data versi lama tidak otomatis terbawa ke aplikasi ini. Aplikasi native ini tidak menambahkan paket langganan atau paywall.

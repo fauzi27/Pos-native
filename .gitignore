@@ -5,3 +5,8 @@ dist/
 .env*.local
 .playwright-cli/
 *.log
+android-native/.gradle/
+android-native/**/build/
+android-native/local.properties
+android-native/*.jks
+android-native/*.keystore
